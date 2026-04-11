@@ -15,23 +15,29 @@ interface Props {
   task: Task
   isTop3?: boolean
   isOverlay?: boolean
+  dragActive?: boolean
   onEdit: (t: Task) => void
   onComplete: (id: string) => void
   onDelete: (id: string) => void
   onSwipeComplete?: (id: string) => void
 }
 
-const SWIPE_THRESHOLD = 110
+const SWIPE_THRESHOLD = 100
 
-export function TaskCard({ task, isTop3, isOverlay, onEdit, onComplete, onDelete, onSwipeComplete }: Props) {
-  const [hovered, setHovered] = useState(false)
-  const [, tick] = useState(0)
-  const [swipeX, setSwipeX] = useState(0)
+export function TaskCard({
+  task, isTop3, isOverlay, dragActive,
+  onEdit, onComplete, onDelete, onSwipeComplete
+}: Props) {
+  const [hovered, setHovered]     = useState(false)
+  const [, tick]                  = useState(0)
+  const [swipeX, setSwipeX]       = useState(0)
   const [isSwiping, setIsSwiping] = useState(false)
-  const touchStartX = useRef<number | null>(null)
-  const touchStartY = useRef<number | null>(null)
-  const directionLocked = useRef<'swipe' | 'scroll' | null>(null)
-  const vibedRef = useRef(false)
+  const [dismissed, setDismissed] = useState(false)
+
+  const touchStartX        = useRef<number | null>(null)
+  const touchStartY        = useRef<number | null>(null)
+  const directionLocked    = useRef<'swipe' | 'scroll' | 'none'>('none')
+  const vibedThreshold     = useRef(false)
 
   useEffect(() => {
     if (!task.deadline) return
@@ -42,101 +48,134 @@ export function TaskCard({ task, isTop3, isOverlay, onEdit, onComplete, onDelete
   const { attributes, listeners, setNodeRef, transform, isDragging } = useDraggable({
     id: task.id,
     data: { task },
-    disabled: isOverlay,
+    disabled: isOverlay || isSwiping,
   })
 
   const isOverdue = task.deadline ? isPast(new Date(task.deadline)) : false
-  const timeLeft = task.deadline
+  const timeLeft  = task.deadline
     ? formatDistanceToNow(new Date(task.deadline), { addSuffix: true })
     : null
 
-  function handleTouchStart(e: React.TouchEvent) {
-    if (!onSwipeComplete || isDragging) return
-    touchStartX.current = e.touches[0].clientX
-    touchStartY.current = e.touches[0].clientY
-    directionLocked.current = null
-    vibedRef.current = false
+  const swipeProgress = Math.min(swipeX / SWIPE_THRESHOLD, 1)
+
+  // ── Swipe handlers ────────────────────────────────────────────────────────
+  const handleTouchStart = (e: React.TouchEvent) => {
+    // Completely bail if any dnd drag is active globally, or no swipe handler
+    if (!onSwipeComplete || dragActive) return
+    touchStartX.current     = e.touches[0].clientX
+    touchStartY.current     = e.touches[0].clientY
+    directionLocked.current = 'none'
+    vibedThreshold.current  = false
   }
 
-  function handleTouchMove(e: React.TouchEvent) {
-    if (!onSwipeComplete || isDragging || touchStartX.current === null || touchStartY.current === null) return
+  const handleTouchMove = (e: React.TouchEvent) => {
+    if (!onSwipeComplete || dragActive || touchStartX.current === null || touchStartY.current === null) return
 
     const dx = e.touches[0].clientX - touchStartX.current
     const dy = e.touches[0].clientY - touchStartY.current
 
-    if (!directionLocked.current) {
-      if (Math.abs(dx) < 5 && Math.abs(dy) < 5) return
-      directionLocked.current = Math.abs(dx) > Math.abs(dy) && dx > 0 ? 'swipe' : 'scroll'
+    if (directionLocked.current === 'none') {
+      if (Math.abs(dx) < 6 && Math.abs(dy) < 6) return
+      // Only lock to swipe if movement is clearly rightward and more horizontal than vertical
+      directionLocked.current = (Math.abs(dx) > Math.abs(dy) && dx > 0) ? 'swipe' : 'scroll'
     }
 
     if (directionLocked.current !== 'swipe') return
 
+    e.preventDefault()
     setIsSwiping(true)
-    const clamped = Math.max(0, Math.min(dx, 200))
+
+    const clamped = Math.max(0, Math.min(dx, 220))
     setSwipeX(clamped)
 
-    if (clamped >= SWIPE_THRESHOLD && !vibedRef.current) {
-      vibe(12)
-      vibedRef.current = true
+    if (clamped >= SWIPE_THRESHOLD && !vibedThreshold.current) {
+      vibe(15)
+      vibedThreshold.current = true
+    }
+    if (clamped < SWIPE_THRESHOLD) {
+      vibedThreshold.current = false
     }
   }
 
-  function handleTouchEnd() {
+  const handleTouchEnd = () => {
     if (!onSwipeComplete) return
-    if (swipeX >= SWIPE_THRESHOLD) {
-      vibe([10, 50, 20])
-      onSwipeComplete(task.id)
-    }
-    setSwipeX(0)
-    setIsSwiping(false)
-    touchStartX.current = null
-    touchStartY.current = null
-    directionLocked.current = null
-    vibedRef.current = false
-  }
 
-  const swipeProgress = Math.min(swipeX / SWIPE_THRESHOLD, 1)
+    if (swipeX >= SWIPE_THRESHOLD) {
+      setSwipeX(280)
+      setDismissed(true)
+      vibe([10, 40, 20])
+      setTimeout(() => onSwipeComplete(task.id), 280)
+    } else {
+      setSwipeX(0)
+    }
+
+    setIsSwiping(false)
+    touchStartX.current     = null
+    touchStartY.current     = null
+    directionLocked.current = 'none'
+  }
 
   return (
     <div
-      className="relative"
+      className="relative overflow-hidden rounded-2xl"
+      style={{ touchAction: isSwiping ? 'none' : 'pan-y' }}
       onTouchStart={handleTouchStart}
       onTouchMove={handleTouchMove}
       onTouchEnd={handleTouchEnd}
     >
-      {/* Green complete layer — sits behind, revealed as card slides right */}
-      {onSwipeComplete && (
+      {/* Green layer — hidden until swipe starts */}
+      {onSwipeComplete && swipeX > 0 && (
         <div
           className="absolute inset-0 flex items-center pl-4 gap-2.5"
           style={{
-            background: 'rgb(34 197 94)',
-            borderRadius: '1rem',
-            opacity: swipeProgress,
+            background: `rgb(34 197 94)`,
+            opacity: 0.4 + swipeProgress * 0.6,
           }}
         >
-          <CheckCircle2 size={14} className="text-white shrink-0" />
-          <span className="text-[11px] text-white font-semibold tracking-wide">complete</span>
+          <motion.div
+            animate={{ scale: swipeProgress > 0.3 ? 1 : 0.7, opacity: swipeProgress }}
+            transition={{ duration: 0.08 }}
+            className="flex items-center gap-2"
+          >
+            <CheckCircle2 size={16} className="text-white shrink-0" />
+            <span className="text-[12px] text-white font-semibold tracking-wide">complete</span>
+          </motion.div>
         </div>
       )}
 
+      {/* Card */}
       <motion.div
         ref={setNodeRef}
         style={{
-          transform: isSwiping
+          transform: isSwiping || dismissed
             ? `translateX(${swipeX}px)`
             : CSS.Translate.toString(transform),
           touchAction: 'none',
+          // Spring back when released below threshold
+          transition: (!isSwiping && !dismissed && swipeX === 0)
+            ? 'transform 0.35s cubic-bezier(0.25, 1, 0.5, 1)'
+            : undefined,
         }}
         initial={isOverlay ? undefined : { opacity: 0, y: 8, scale: 0.98 }}
-        animate={{ opacity: isDragging ? 0.25 : 1, y: 0, scale: 1 }}
+        animate={
+          dismissed
+            ? { opacity: 0 }
+            : { opacity: isDragging ? 0.25 : 1, y: 0, scale: 1 }
+        }
         exit={{ opacity: 0, y: -6, scale: 0.97 }}
-        transition={isSwiping ? { duration: 0 } : { duration: 0.18, ease: 'easeOut' }}
+        transition={
+          dismissed
+            ? { duration: 0.25 }
+            : isSwiping
+            ? { duration: 0 }
+            : { duration: 0.18, ease: 'easeOut' }
+        }
         className={`relative rounded-2xl p-3.5 select-none cursor-grab active:cursor-grabbing group ${
           isTop3 ? 'glass-priority' : 'glass-card'
         } ${isDragging ? 'z-50 shadow-2xl' : ''}`}
         onMouseEnter={() => setHovered(true)}
         onMouseLeave={() => setHovered(false)}
-        onClick={() => !isDragging && !isSwiping && onEdit(task)}
+        onClick={() => !isDragging && !isSwiping && swipeX === 0 && onEdit(task)}
         {...attributes}
         {...listeners}
       >
