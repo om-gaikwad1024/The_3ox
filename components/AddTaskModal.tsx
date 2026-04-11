@@ -7,12 +7,21 @@ import { Task } from '../lib/types'
 interface Props {
   task?: Task
   onSave: (title: string, description: string) => Promise<void>
+  onDeadlineAdjust?: (newDeadline: string) => Promise<void>
   onClose: () => void
 }
 
-export function AddTaskModal({ task, onSave, onClose }: Props) {
-  const [title, setTitle] = useState(task?.title ?? '')
-  const [desc,  setDesc]  = useState(task?.description ?? '')
+const TIME_BUMPS = [
+  { label: '+1h',  ms: 60 * 60_000 },
+  { label: '+5h',  ms: 5 * 60 * 60_000 },
+  { label: '+1d',  ms: 24 * 60 * 60_000 },
+  { label: '+3d',  ms: 3 * 24 * 60 * 60_000 },
+  { label: '+1w',  ms: 7 * 24 * 60 * 60_000 },
+]
+
+export function AddTaskModal({ task, onSave, onDeadlineAdjust, onClose }: Props) {
+  const [title,  setTitle]  = useState(task?.title ?? '')
+  const [desc,   setDesc]   = useState(task?.description ?? '')
   const [saving, setSaving] = useState(false)
   const ref = useRef<HTMLInputElement>(null)
 
@@ -23,6 +32,12 @@ export function AddTaskModal({ task, onSave, onClose }: Props) {
     setSaving(true)
     await onSave(title.trim(), desc.trim())
     setSaving(false)
+  }
+
+  const bumpDeadline = async (ms: number) => {
+    if (!task?.deadline || !onDeadlineAdjust) return
+    const newDl = new Date(new Date(task.deadline).getTime() + ms)
+    await onDeadlineAdjust(newDl.toISOString())
   }
 
   return (
@@ -67,6 +82,24 @@ export function AddTaskModal({ task, onSave, onClose }: Props) {
             className="input-field resize-none"
           />
         </div>
+
+        {/* Deadline bump — only for focus tasks with a deadline */}
+        {onDeadlineAdjust && task?.deadline && (
+          <div className="mb-4">
+            <p className="text-[9px] text-white/22 uppercase tracking-[0.15em] mb-2">extend deadline</p>
+            <div className="flex gap-1.5">
+              {TIME_BUMPS.map(b => (
+                <button
+                  key={b.label}
+                  onClick={() => bumpDeadline(b.ms)}
+                  className="flex-1 py-1.5 rounded-xl text-[11px] text-white/45 bg-white/[0.05] hover:bg-white/[0.09] border border-white/[0.07] hover:border-[rgba(var(--accent-rgb),0.3)] transition-all"
+                >
+                  {b.label}
+                </button>
+              ))}
+            </div>
+          </div>
+        )}
 
         <div className="flex gap-2">
           <button onClick={onClose} className="flex-1 py-2.5 rounded-xl text-[12px] text-white/35 hover:text-white/55 hover:bg-white/[0.05] transition-all">

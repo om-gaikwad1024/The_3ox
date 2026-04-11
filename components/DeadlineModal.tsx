@@ -73,11 +73,12 @@ export function DeadlineModal({ task, onConfirm, onCancel }: Props) {
 
         <div className="flex gap-2 items-center">
           <input
-            type="datetime-local"
-            value={custom}
-            onChange={e => setCustom(e.target.value)}
-            className="input-field flex-1 text-[11px] py-2"
-          />
+  type="datetime-local"
+  value={custom}
+  onChange={e => setCustom(e.target.value)}
+  className="input-field flex-1 text-[11px] py-2"
+  style={{ colorScheme: 'dark' }}
+/>
           {custom && (
             <button
               onClick={() => onConfirm(new Date(custom).toISOString())}

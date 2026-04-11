@@ -16,6 +16,10 @@ import { DeadlineModal } from './DeadlineModal'
 import { SettingsModal } from './SettingsModal'
 import { ThemePicker } from './ThemePicker'
 
+const vibe = (pattern: number | number[]) => {
+  if (typeof navigator !== 'undefined') navigator.vibrate?.(pattern)
+}
+
 export function TaskBoard() {
   const {
     tasks, dumpTasks, priorityTasks, loading,
@@ -31,10 +35,13 @@ export function TaskBoard() {
 
   const sensors = useSensors(
     useSensor(PointerSensor, { activationConstraint: { distance: 8 } }),
-    useSensor(TouchSensor,   { activationConstraint: { delay: 200, tolerance: 6 } }),
+    useSensor(TouchSensor,   { activationConstraint: { delay: 200, tolerance: 12 } }),
   )
 
-  const onDragStart = (e: DragStartEvent) => setDragging(e.active.data.current?.task ?? null)
+  const onDragStart = (e: DragStartEvent) => {
+    vibe(10)
+    setDragging(e.active.data.current?.task ?? null)
+  }
 
   const onDragEnd = (e: DragEndEvent) => {
     setDragging(null)
@@ -42,8 +49,14 @@ export function TaskBoard() {
     if (!over) return
     const task: Task = active.data.current?.task
     if (!task) return
-    if (over.id === 'priority-drop' && task.column === 'dump') setPendingMove(task)
-    if (over.id === 'dump-drop'     && task.column === 'priority') moveTask(task.id, 'dump')
+    if (over.id === 'priority-drop' && task.column === 'dump') {
+      vibe([12, 20, 15])
+      setPendingMove(task)
+    }
+    if (over.id === 'dump-drop' && task.column === 'priority') {
+      vibe([12, 20, 15])
+      moveTask(task.id, 'dump')
+    }
   }
 
   if (loading) {
@@ -95,6 +108,7 @@ export function TaskBoard() {
             onEdit={setEditTask}
             onComplete={completeTask}
             onDelete={softDelete}
+            onSwipeComplete={completeTask}
           />
         </div>
       </div>
@@ -143,6 +157,11 @@ export function TaskBoard() {
             key="edit"
             task={editTask}
             onSave={async (t, d) => { await updateTask(editTask.id, { title: t, description: d || null }); setEditTask(null) }}
+            onDeadlineAdjust={
+              editTask.column === 'priority' && editTask.deadline
+                ? async (dl) => { await updateTask(editTask.id, { deadline: dl }); setEditTask(null) }
+                : undefined
+            }
             onClose={() => setEditTask(null)}
           />
         )}

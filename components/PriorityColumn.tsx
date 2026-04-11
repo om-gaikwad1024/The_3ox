@@ -10,9 +10,10 @@ interface Props {
   onEdit: (t: Task) => void
   onComplete: (id: string) => void
   onDelete: (id: string) => void
+  onSwipeComplete: (id: string) => void
 }
 
-export function PriorityColumn({ tasks, onEdit, onComplete, onDelete }: Props) {
+export function PriorityColumn({ tasks, onEdit, onComplete, onDelete, onSwipeComplete }: Props) {
   const { setNodeRef, isOver } = useDroppable({ id: 'priority-drop' })
   const top3 = tasks.slice(0, 3)
   const rest  = tasks.slice(3)
@@ -76,6 +77,7 @@ export function PriorityColumn({ tasks, onEdit, onComplete, onDelete }: Props) {
                         onEdit={onEdit}
                         onComplete={onComplete}
                         onDelete={onDelete}
+                        onSwipeComplete={onSwipeComplete}
                       />
                     ))}
                   </AnimatePresence>
@@ -95,6 +97,7 @@ export function PriorityColumn({ tasks, onEdit, onComplete, onDelete }: Props) {
                         onEdit={onEdit}
                         onComplete={onComplete}
                         onDelete={onDelete}
+                        onSwipeComplete={onSwipeComplete}
                       />
                     ))}
                   </AnimatePresence>

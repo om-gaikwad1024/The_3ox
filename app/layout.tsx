@@ -16,7 +16,7 @@ const caveat = Caveat({
 })
 
 export const metadata: Metadata = {
-  title: 'Box Method',
+  title: 'The_3ox_Method',
   description: 'Mindful task management — one breath at a time',
   icons: { icon: "data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='90'>📦</text></svg>" },
 }
