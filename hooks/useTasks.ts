@@ -27,45 +27,58 @@ export function useTasks() {
   }
 
   const updateTask = async (id: string, updates: Partial<Task>) => {
-    const { data } = await supabase
+    // Optimistic — update UI immediately, sync DB in background
+    setTasks(p => p.map(t => t.id === id ? { ...t, ...updates } : t))
+    await supabase
       .from('tasks')
       .update({ ...updates, updated_at: new Date().toISOString() })
-      .eq('id', id).select().single()
-    if (data) setTasks(p => p.map(t => t.id === id ? data : t))
+      .eq('id', id)
   }
 
   const moveTask = async (id: string, column: TaskColumn, deadline?: string) => {
     const updates: Partial<Task> = { column, updated_at: new Date().toISOString() }
     if (deadline) updates.deadline = deadline
     if (column === 'dump') updates.deadline = null
-    await supabase.from('tasks').update(updates).eq('id', id)
+    // Optimistic — card moves instantly on screen, DB syncs after
     setTasks(p => p.map(t => t.id === id ? { ...t, ...updates } : t))
+    await supabase.from('tasks').update(updates).eq('id', id)
   }
 
   const completeTask = async (id: string) => {
-    await supabase.from('tasks').update({ status: 'completed', updated_at: new Date().toISOString() }).eq('id', id)
+    // Optimistic — task disappears from active list immediately
     setTasks(p => p.map(t => t.id === id ? { ...t, status: 'completed' } : t))
+    await supabase
+      .from('tasks')
+      .update({ status: 'completed', updated_at: new Date().toISOString() })
+      .eq('id', id)
   }
 
   const softDelete = async (id: string) => {
-    await supabase.from('tasks').update({ status: 'deleted', updated_at: new Date().toISOString() }).eq('id', id)
+    // Optimistic
     setTasks(p => p.map(t => t.id === id ? { ...t, status: 'deleted' } : t))
+    await supabase
+      .from('tasks')
+      .update({ status: 'deleted', updated_at: new Date().toISOString() })
+      .eq('id', id)
   }
 
   const permanentDelete = async (id: string) => {
-    await supabase.from('tasks').delete().eq('id', id)
     setTasks(p => p.filter(t => t.id !== id))
+    await supabase.from('tasks').delete().eq('id', id)
   }
 
   const restoreTask = async (id: string) => {
-    await supabase.from('tasks').update({ status: 'active', column: 'dump', updated_at: new Date().toISOString() }).eq('id', id)
-    setTasks(p => p.map(t => t.id === id ? { ...t, status: 'active', column: 'dump' } : t))
+    setTasks(p => p.map(t =>
+      t.id === id ? { ...t, status: 'active', column: 'dump' } : t
+    ))
+    await supabase
+      .from('tasks')
+      .update({ status: 'active', column: 'dump', updated_at: new Date().toISOString() })
+      .eq('id', id)
   }
 
   const active = tasks.filter(t => t.status === 'active')
-
   const dumpTasks = active.filter(t => t.column === 'dump')
-
   const priorityTasks = active
     .filter(t => t.column === 'priority')
     .sort((a, b) => {
@@ -79,5 +92,6 @@ export function useTasks() {
     tasks, dumpTasks, priorityTasks, loading,
     createTask, updateTask, moveTask,
     completeTask, softDelete, permanentDelete, restoreTask,
+
   }
 }

@@ -28,6 +28,7 @@ export function TaskBoard() {
     } = useTasks()
 
     const [dragging, setDragging] = useState<Task | null>(null)
+    // pendingMove holds the task that was just dropped onto priority and needs a deadline
     const [pendingMove, setPendingMove] = useState<Task | null>(null)
     const [addOpen, setAddOpen] = useState(false)
     const [editTask, setEditTask] = useState<Task | null>(null)
@@ -35,7 +36,7 @@ export function TaskBoard() {
 
     const sensors = useSensors(
         useSensor(PointerSensor, { activationConstraint: { distance: 8 } }),
-        useSensor(TouchSensor, { activationConstraint: { delay: 200, tolerance: 12 } }),
+        useSensor(TouchSensor, { activationConstraint: { delay: 400, tolerance: 8 } }),
     )
 
     const onDragStart = (e: DragStartEvent) => {
@@ -49,12 +50,18 @@ export function TaskBoard() {
         if (!over) return
         const task: Task = active.data.current?.task
         if (!task) return
+
         if (over.id === 'priority-drop' && task.column === 'dump') {
             vibe([12, 20, 15])
+            // Move instantly (optimistic) so the card lands in priority right away.
+            // The deadline modal then just attaches a deadline to the already-moved card.
+            moveTask(task.id, 'priority')
             setPendingMove(task)
         }
+
         if (over.id === 'dump-drop' && task.column === 'priority') {
             vibe([12, 20, 15])
+            // Also instant — card moves to dump immediately
             moveTask(task.id, 'dump')
         }
     }
@@ -157,7 +164,10 @@ export function TaskBoard() {
                     <AddTaskModal
                         key="edit"
                         task={editTask}
-                        onSave={async (t, d) => { await updateTask(editTask.id, { title: t, description: d || null }); setEditTask(null) }}
+                        onSave={async (t, d) => {
+                            await updateTask(editTask.id, { title: t, description: d || null })
+                            setEditTask(null)
+                        }}
                         onDeadlineAdjust={
                             editTask.column === 'priority' && editTask.deadline
                                 ? async (dl) => { await updateTask(editTask.id, { deadline: dl }); setEditTask(null) }
@@ -170,8 +180,16 @@ export function TaskBoard() {
                     <DeadlineModal
                         key="deadline"
                         task={pendingMove}
-                        onConfirm={dl => { moveTask(pendingMove.id, 'priority', dl); setPendingMove(null) }}
-                        onCancel={() => setPendingMove(null)}
+                        onConfirm={async dl => {
+                            // Card is already in priority — just attach the deadline
+                            await updateTask(pendingMove.id, { deadline: dl })
+                            setPendingMove(null)
+                        }}
+                        onCancel={() => {
+                            // User bailed — move the already-landed card back to dump
+                            moveTask(pendingMove.id, 'dump')
+                            setPendingMove(null)
+                        }}
                     />
                 )}
                 {settingsOpen && (
